@@ -22,153 +22,207 @@ import { calculatePostProductionCharges } from "@/lib/utils";
 import { EventName } from "@/lib/utils";
 import EventPlanSummary from "@/components/EventPlanSummary";
 
+
+// ✨ GA4 logging helper
+const logEvent = (action: string, params: Record<string, any> = {}) => {
+  if (typeof window !== "undefined" && window.gtag) {
+    window.gtag("event", action, params);
+  }
+};
+
+
 export default function WeddingEstimator() {
   const [preset, setPreset] = useState<string | null>(null);
   const [events, setEvents] = useState<any[]>([]);
   const [openPopoverIndex, setOpenPopoverIndex] = useState<number | null>(null);
   const [globalLocation, setGlobalLocation] = useState(CONFIG.LOCATION_OPTIONS[0]); // default location
   
-const getDefaultGuests = (scale: "simple" | "standard" | "grand") => {
-  return scale === "simple" ? "Up to 50" : "100–350";
-};
-
-const [expandedIndex, setExpandedIndex] = useState<number | null>(null);
-
-const toggleExpand = (index: number) => {
-  setExpandedIndex((prev) => (prev === index ? null : index));
-};
-
-const [outsideLocation, setOutsideLocation] = useState("");
-
-
-const [showSummaryModal, setShowSummaryModal] = useState(false);
-const [clientName, setClientName] = useState("");
-
-const [dialogStep, setDialogStep] = useState<1 | 2>(1);
-
- 
-const loadPreset = (label: string) => {
-  setPreset(label);
-
-  if (label === CONFIG.PRESET_OPTIONS.BUILD_YOUR_OWN.label) {
-    setEvents([]);
-    return;
-  }
-
-  const selected = CONFIG.PRESET_OPTIONS.ALL.find((p) => p.label === label);
-  if (!selected) return;
-
-  // If location is consistent across events, set it globally
-  const uniqueLocations = [...new Set(selected.events.map((e) => e.location))];
-  if (uniqueLocations.length === 1) {
-    setGlobalLocation(uniqueLocations[0]);
-  }
-
-  const today = new Date();
-  const spacedEvents = selected.events.map((e) => {
-    const scale = CONFIG.SCALE_MAP[e.name as EventName];
-    const defaultGuests = getDefaultGuests(scale);
-
-    const dateOffset = e.dateOffset || 0;
-    const timeSlot = e.timeSlot || "evening";
-	// Start from 6 months in the future
-	const start = new Date(today);
-	start.setMonth(start.getMonth() + 6);
-    return {
-      ...e,
-      guests: defaultGuests,
-      date: new Date(start.getFullYear(), start.getMonth(), start.getDate() + dateOffset),
-      timeSlot
-    };
-  });
-
-  setEvents(spacedEvents);
-};
-
-
-const addEvent = () => {
-  const newDate = events.length
-    ? addDays(new Date(events[events.length - 1].date), 1)
-    : new Date();
-
-  const defaultName = CONFIG.EVENT_OPTIONS[11];
-  const defaultScale = CONFIG.SCALE_MAP[defaultName  as EventName];
-  const defaultGuests = getDefaultGuests(defaultScale);
-
-// ✨ Get default slot
-const defaultTimeSlot = CONFIG.DEFAULT_TIME_SLOTS?.[defaultName as EventName] || "evening";
-
-  const newEvent = {
-    name: defaultName,
-    date: newDate,
-    guests: defaultGuests,
-    timeSlot: defaultTimeSlot,
+  const getDefaultGuests = (scale: "simple" | "standard" | "grand") => {
+    return scale === "simple" ? "Up to 50" : "100–350";
   };
 
-  const updatedEvents = [...events, newEvent];
-  setEvents(updatedEvents);
-  setExpandedIndex(updatedEvents.length - 1); // 👈 Expand the new event
-};
+  const [expandedIndex, setExpandedIndex] = useState<number | null>(null);
+const toggleExpand = (index: number) => {
+  setExpandedIndex((prev) => {
+    const newIndex = prev === index ? null : index;
 
-
-const updateEvent = (index: number, key: string, value: any) => {
-  const updated = [...events];
-  updated[index] = { ...updated[index], [key]: value };
-
-  // If name changed, update guest count to match scale
-  if (key === "name") {
-    const scale = CONFIG.SCALE_MAP[value as EventName];
-    if (scale) {
-      updated[index].guests = getDefaultGuests(scale);
+    if (prev === index) {
+      // collapsing
+      logEvent("hide_team", { event_index: index });
+    } else {
+      // expanding
+      logEvent("show_team", { event_index: index });
     }
-  }
- // ✨ Also update default time slot when event name changes
-  const newSlot = CONFIG.DEFAULT_TIME_SLOTS?.[value as EventName];
-  if (newSlot) {
-    updated[index].timeSlot = newSlot;
-  }
-  
-  setEvents(updated);
 
-  if (key === "date") setOpenPopoverIndex(null);
+    return newIndex;
+  });
 };
 
+  const [outsideLocation, setOutsideLocation] = useState("");
+  const [showSummaryModal, setShowSummaryModal] = useState(false);
+  const [clientName, setClientName] = useState("");
+  const [dialogStep, setDialogStep] = useState<1 | 2>(1);
+
+  const handleLogoClick = () => {
+  // Reset app state to first screen
+  setPreset(null);
+  setEvents([]);
+  setExpandedIndex(null);
+
+  // Scroll to top
+  window.scrollTo({ top: 0, behavior: "smooth" });
+
+  // Track in Google Analytics
+  logEvent("logo_click_home");
+};
+
+  const loadPreset = (label: string) => {
+    setPreset(label);
+
+    if (label === CONFIG.PRESET_OPTIONS.BUILD_YOUR_OWN.label) {
+      setEvents([]);
+      logEvent("preset_selected", { preset: label });
+      return;
+    }
+
+    const selected = CONFIG.PRESET_OPTIONS.ALL.find((p) => p.label === label);
+    if (!selected) return;
+
+    // If location is consistent across events, set it globally
+    const uniqueLocations = [...new Set(selected.events.map((e) => e.location))];
+    if (uniqueLocations.length === 1) {
+      setGlobalLocation(uniqueLocations[0]);
+    }
+
+    const today = new Date();
+    const spacedEvents = selected.events.map((e) => {
+      const scale = CONFIG.SCALE_MAP[e.name as EventName];
+      const defaultGuests = getDefaultGuests(scale);
+
+      const dateOffset = e.dateOffset || 0;
+      const timeSlot = e.timeSlot || "evening";
+
+      // Start from 6 months in the future
+      const start = new Date(today);
+      start.setMonth(start.getMonth() + 6);
+
+      return {
+        ...e,
+        guests: defaultGuests,
+        date: new Date(start.getFullYear(), start.getMonth(), start.getDate() + dateOffset),
+        timeSlot
+      };
+    });
+
+    setEvents(spacedEvents);
+
+    logEvent("preset_loaded", { preset: label, events: spacedEvents.length });
+  };
+
+
+  const addEvent = () => {
+    const newDate = events.length
+      ? addDays(new Date(events[events.length - 1].date), 1)
+      : new Date();
+
+    const defaultName = CONFIG.EVENT_OPTIONS[11];
+    const defaultScale = CONFIG.SCALE_MAP[defaultName as EventName];
+    const defaultGuests = getDefaultGuests(defaultScale);
+
+    // ✨ Get default slot
+    const defaultTimeSlot = CONFIG.DEFAULT_TIME_SLOTS?.[defaultName as EventName] || "evening";
+
+    const newEvent = {
+      name: defaultName,
+      date: newDate,
+      guests: defaultGuests,
+      timeSlot: defaultTimeSlot,
+    };
+
+    const updatedEvents = [...events, newEvent];
+    setEvents(updatedEvents);
+    setExpandedIndex(updatedEvents.length - 1); // 👈 Expand the new event
+
+    logEvent("event_added", { event_name: defaultName, time_slot: defaultTimeSlot });
+  };
+
+
+  const updateEvent = (index: number, key: string, value: any) => {
+    const updated = [...events];
+    updated[index] = { ...updated[index], [key]: value };
+
+    // If name changed, update guest count to match scale
+    if (key === "name") {
+      const scale = CONFIG.SCALE_MAP[value as EventName];
+      if (scale) {
+        updated[index].guests = getDefaultGuests(scale);
+      }
+      // ✨ Also update default time slot when event name changes
+      const newSlot = CONFIG.DEFAULT_TIME_SLOTS?.[value as EventName];
+      if (newSlot) {
+        updated[index].timeSlot = newSlot;
+      }
+    }
+  
+    setEvents(updated);
+    if (key === "date") setOpenPopoverIndex(null);
+
+    logEvent("event_updated", { 
+      event_index: index, 
+      field: key, 
+      value 
+    });
+  };
 
 
   const removeEvent = (index: number) => {
+    const removed = events[index];
     const updated = [...events];
     updated.splice(index, 1);
     setEvents(updated);
+
+    logEvent("event_removed", { event_name: removed?.name });
   };
 
-const confirmAndSendWhatsApp = () => {
-  const hasWedding = events.some(e => e.name.toLowerCase() === "wedding");
-  if (events.length === 0) {
-    alert("Please add at least one event before sending a booking request.");
-    return;
-  }
 
-  if (!hasWedding) {
-    alert("Please include at least one Wedding event before sending a booking request.");
-    return;
-  }
+  const confirmAndSendWhatsApp = () => {
+    const hasWedding = events.some(e => e.name.toLowerCase() === "wedding");
+    if (events.length === 0) {
+      alert("Please add at least one event before sending a booking request.");
+      return;
+    }
 
-  setShowSummaryModal(true);
-};
+    if (!hasWedding) {
+      alert("Please include at least one Wedding event before sending a booking request.");
+      return;
+    }
 
-const sendWhatsAppRequest = () => {
-  const summaryLines = events.map(e => {
-    const dateStr = e.date?.toLocaleDateString("en-IN", { weekday: 'short', day: 'numeric', month: 'short' });
-    return `📸 ${e.name} — ${dateStr} (${e.timeSlot})\n📍 ${e.location || globalLocation} | 👥 ${e.guests}`;
-  });
+    setShowSummaryModal(true);
+    logEvent("booking_request_started", { total_events: events.length });
+  };
 
-  const message = `Hello Wedscoop,\nI would like to book your wedding photography services.\n\nName: *${clientName}*\nLocation: *${globalLocation === "Outside Delhi/NCR" ? outsideLocation : globalLocation}*\n\n*Events:*\n${summaryLines.join('\n')}\n\nEstimated Cost: *₹${totalCost.toLocaleString("en-IN")}*\n🧾 *18% GST extra subject to billing*\n\nPlease let me know the next steps.`;
 
-  const encodedMsg = encodeURIComponent(message);
-  window.open(`https://wa.me/7982921411?text=${encodedMsg}`, "_blank");
+  const sendWhatsAppRequest = () => {
+    const summaryLines = events.map(e => {
+      const dateStr = e.date?.toLocaleDateString("en-IN", { weekday: 'short', day: 'numeric', month: 'short' });
+      return `📸 ${e.name} — ${dateStr} (${e.timeSlot})\n📍 ${e.location || globalLocation} | 👥 ${e.guests}`;
+    });
 
-  setShowSummaryModal(false); // close modal
-};
+    const message = `Hello Wedscoop,\nI would like to book your wedding photography services.\n\nName: *${clientName}*\nLocation: *${globalLocation === "Outside Delhi/NCR" ? outsideLocation : globalLocation}*\n\n*Events:*\n${summaryLines.join('\n')}\n\nEstimated Cost: *₹${totalCost.toLocaleString("en-IN")}*\n🧾 *18% GST extra subject to billing*\n\nPlease let me know the next steps.`;
+
+    const encodedMsg = encodeURIComponent(message);
+    window.open(`https://wa.me/7982921411?text=${encodedMsg}`, "_blank");
+
+    setShowSummaryModal(false); // close modal
+
+    logEvent("booking_request_sent", { 
+      client_name: clientName,
+      location: globalLocation,
+      events: events.length,
+      total_cost: totalCost
+    });
+  };
+
 
 
   const groupedBySlot: Record<string, any[]> = {};
@@ -294,9 +348,19 @@ debugCalculations.push(`🎬 Post-production charges for ${numDays} day(s): ₹$
 <div className="max-w-4xl mx-auto p-4 space-y-6 pb-24">
   
 <div className="flex justify-center mb-2">
-    <img src="/logo.png" alt="Company Logo" className="h-6 object-contain" />
-	
-  </div>
+  <img
+    src="/logo.png"
+    alt="Company Logo"
+    className="h-6 object-contain cursor-pointer"
+    onClick={() => {
+      setPreset(null);
+      setEvents([]);
+      setExpandedIndex(null);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      logEvent("logo_click_home");
+    }}
+  />
+</div>
   <h1 className="text-2xl font-bold mb-4"><br></br>{CONFIG.PAGE_TITLE}</h1>
 
       {!preset && (
