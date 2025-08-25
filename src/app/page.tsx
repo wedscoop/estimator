@@ -22,6 +22,13 @@ import { calculatePostProductionCharges } from "@/lib/utils";
 import { EventName } from "@/lib/utils";
 import EventPlanSummary from "@/components/EventPlanSummary";
 
+// Declare gtag globally so TS doesn't complain
+declare global {
+  interface Window {
+    gtag?: (...args: any[]) => void;
+  }
+}
+
 
 // ✨ GA4 logging helper
 const logEvent = (action: string, params: Record<string, any> = {}) => {
